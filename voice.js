@@ -23,7 +23,7 @@ window.CZ_VOICE=(room,mates,changed)=>{
   else if(d.type==='answer'){const l=L.get(from);if(l?.pc.signalingState==='have-local-offer')await l.pc.setRemoteDescription({type:'answer',sdp:d.sdp})}}catch{}});
  return {sync,get on(){return !!mic},get muted(){return muted},get err(){return err},links:L,
   state:k=>L.get(k)?.state,
-  async start(){err='';try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});muted=false;room.presence({vc:1});sync()}
+  async start(){err='';if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){err='المتصفح ده مبيدعمش المايك. افتح اللينك من Chrome أو Safari نفسه، مش من جوه تطبيق تاني.';return changed()}try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});muted=false;room.presence({vc:1});sync()}
    catch(e){if(navigator.audioSession)navigator.audioSession.type='playback';err=e.name==='NotAllowedError'?'المتصفح مانع المايك. اسمح بيه من إعدادات الموقع وجرب تاني.':'مفيش مايك شغال على الجهاز ده.';changed()}},
   toggle(){muted=!muted;mic.getAudioTracks().forEach(t=>t.enabled=!muted);changed()},
   stop(){[...L.keys()].forEach(drop);mic?.getTracks().forEach(t=>t.stop());mic=null;if(navigator.audioSession)navigator.audioSession.type='playback';room.presence({vc:null});changed()}};

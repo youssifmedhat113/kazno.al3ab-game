@@ -72,7 +72,7 @@ dialog{border:0;border-radius:24px;color:var(--k);max-width:640px;width:calc(100
 .crew{gap:12px;padding-top:28px}.crew .pl{display:flex;padding-inline-end:16px}
 .ring .dome{animation:r .9s ease-in-out;transform-origin:50% 88%}@keyframes r{20%{transform:rotate(9deg)}45%{transform:rotate(-8deg)}70%{transform:rotate(4deg)}}
 .err{color:var(--w);font-weight:700}
-#vc{position:fixed;z-index:5;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:#2a0616;border:2px solid #d98f2b;border-radius:18px;padding:7px;font-size:14px;line-height:1.35}#vc[hidden]{display:none}#vct:empty{display:none}#vct{padding-inline-end:8px;max-width:210px}body:has(#vc:not([hidden])) main{padding-bottom:110px}body:has(#vc:not([hidden])) .sticky{bottom:74px}
+#vc{display:flex;align-items:center;justify-content:center;gap:10px;width:fit-content;max-width:calc(100% - 32px);margin:4px auto -8px;background:#2a0616;border:2px solid #d98f2b;border-radius:18px;padding:7px;font-size:14px;line-height:1.35;position:relative;z-index:3}#vc[hidden]{display:none}#vcb{flex:none}#vct:empty{display:none}#vct{padding-inline-end:8px}
 @media(max-width:1100px){.set b,.set u{display:none}}
 @media(max-width:640px){header{gap:6px}header button{padding-inline:10px;font-size:13px}header b svg{display:none}.hero{grid-template-columns:1fr;min-height:0}.scene{max-height:300px;order:-1}.scores{gap:7px}.scores .pl{grid-template-columns:1fr;justify-items:center;padding:6px 5px;font-size:14px;text-align:center}.scores .pl span{max-width:100%}.scores .pl .big{font-size:30px;line-height:1}.scores .pl .face{width:54px;height:54px}.buzz{grid-template-columns:1fr 1fr;row-gap:30px}.buzz button{width:min(100%,136px)}.cells:not(.wide){grid-template-columns:1fr 1fr}.card.stage{border-width:14px;border-radius:24px;padding:12px}.intro .ico{width:88px;height:88px}}
 @media(max-height:520px){.scores{margin-top:8px}.scores .face,.act .face{display:none}}
@@ -80,12 +80,12 @@ dialog{border:0;border-radius:24px;color:var(--k);max-width:640px;width:calc(100
 </style></head><body>
 <div class="set" aria-hidden="true"><b></b><u></u><i></i></div>
 <header><b><span id="logo" style="display:contents"></span>كازينو ألعاب يوسف</b><button class="t" data-a="mute" id="bMute" aria-label="الصوت"></button><button class="t" data-a="rules" id="bRules">القوانين</button><button class="t" data-a="home" id="bHome">الرئيسية</button></header>
-<main id="app"></main>
 <div id="vc" hidden><button id="vcb" data-a="vc"></button><span id="vct" role="status"></span></div>
+<main id="app"></main>
 <dialog id="dlg" aria-labelledby="dt"><h2 id="dt">قوانين اللعبة</h2>
 <h3>الأساس</h3><ul><li>الحكم يقول السؤال، واللي يضرب الجرس الأول هو اللي يجاوب.</li><li>الإجابة الصح بنقطة.</li><li>لو غلط أو وقته خلص، الدور يروح للاعب اللي بعده.</li><li>كارت أصفر من الحكم: ناقص نقطة. كارت أحمر: ناقص نقطتين.</li><li>مفيش تعادل: المتعادلين يدخلوا جولة حسم، وأول نقطة تكسب.</li></ul>
 <h3>إضافات النسخة دي</h3><ul><li>وقت الجرس 25 ثانية، والإجابة 12 ثانية، والغنا 30 ثانية.</li><li>في «اذكر وعدّد» كل لاعب يقول إجابة بالدور، وآخر واحد يفضل ياخد النقطة.</li><li>تقدر تشغّل خصم نقطة على الإجابة الغلط من شاشة التجهيز.</li></ul>
 <h3>أونلاين</h3><ul><li>واحد يفتح ماتش، ويبعت اللينك للباقي، يفتحوه ويدوسوا «ادخل». من 2 لـ 4 لاعبين.</li><li>الجرس بيتحسب بسرعة كل لاعب من ساعة ما السؤال ظهر على جهازه.</li><li>كل واحد يدوس «افتح المايك» عشان تسمعوا بعض. في فقرات الغنا، اللاعبين التانيين هم الحكم.</li></ul>
 <h3>لوحدك زي سبوركل</h3><p>اكتب أي إجابة تعرفها، وهي هتنزل في مكانها لوحدها. كمّل الجدول قبل ما الوقت يخلص.</p>
 <h3>من الكيبورد</h3><p>الأرقام من 1 لـ 4 هي أجراس اللاعبين بالترتيب.</p><p style="margin-top:16px"><button class="red" data-a="closeRules">فهمت</button></p></dialog>
-<script src="mqtt.min.js"></script><script src="net.js"></script><script src="data.js"></script><script src="voice.js"></script><script src="art.js"></script><script src="game.js"></script></body></html>
+<script src="mqtt.min.js?v=a72e7b7c"></script><script src="net.js?v=5b205b06"></script><script src="data.js?v=76fa192f"></script><script src="voice.js?v=ad03232d"></script><script src="art.js?v=b2982174"></script><script src="game.js?v=635a3fd7"></script></body></html>

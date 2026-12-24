@@ -139,7 +139,7 @@ const leave=()=>{if(vc?.on)vc.stop();clearTimeout(lost);lost=null;pres({czh:null
 const joinHost=tk=>{hostTk=tk;role='guest';G=null;sset('cz-guest',tk);pres({czg:TK,of:tk,nm:nm(),act:null});draw();onPeers()};
 // الكلام بالمايك (نسخة الموقع المستقل بس)
 let vc=null;
-const CALL=NET?'عشان تسمعوا بعض، كل واحد يدوس «افتح المايك» تحت.':'لو في الفقرات غنا، افتحوا مكالمة صوت مع بعض.';
+const CALL=NET?'عشان تسمعوا بعض، كل واحد يدوس «افتح المايك» فوق.':'لو في الفقرات غنا، افتحوا مكالمة صوت مع بعض.';
 const mates=()=>role==='host'?joined():role==='guest'?[...hosts().filter(p=>p.presence.czh===hostTk),...others().filter(p=>p.presence.czg&&p.presence.of===hostTk)]:[];
 const paintVc=()=>{const b=$('#vc');if(!b)return;b.hidden=!vc||!role;if(b.hidden)return;
  const ms=mates(),nm1=p=>str(p.presence.nm,14)||'لاعب',on=ms.filter(p=>vc.state(p.peer)==='on').map(nm1),bad=ms.filter(p=>vc.state(p.peer)==='bad').map(nm1),wait=ms.filter(p=>p.presence.vc===1).map(nm1);
@@ -148,7 +148,7 @@ const paintVc=()=>{const b=$('#vc');if(!b)return;b.hidden=!vc||!role;if(b.hidden
 const connect=async()=>{if(NET&&!NET.code())return;try{room=NET?await NET.open(NET.code()):window.claude?.use?await window.claude.use('room'):null}catch{room=null}
  if(!room){netErr='off';return S.v==='online'&&draw()}
  const dead=()=>{netErr='off';room=null;if(role==='guest'||role==='host'&&S.v!=='game'){leave();S={v:'online'}}draw()};
- room.onConnection(()=>{sentV='';share();if(S.v==='online'&&!role||role==='host'&&S.v==='setup')draw()},dead);room.onPeers(onPeers,dead);if(NET&&window.CZ_VOICE&&navigator.mediaDevices){vc=CZ_VOICE(room,mates,paintVc);room.onPeers(()=>{vc.sync();paintVc()})}
+ room.onConnection(()=>{sentV='';share();if(S.v==='online'&&!role||role==='host'&&S.v==='setup')draw()},dead);room.onPeers(onPeers,dead);if(NET&&window.CZ_VOICE){vc=CZ_VOICE(room,mates,paintVc);room.onPeers(()=>{vc.sync();paintVc()})}
  const g=sget('cz-guest');if(role==='host')share();else if(g&&!role)joinHost(g);else if(S.v==='online')draw()};
 
 // ---------- وضع سبوركل ----------
