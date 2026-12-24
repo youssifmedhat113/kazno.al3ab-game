@@ -77,6 +77,10 @@ const answer=t=>{const s=seg(S.sid);if(!norm(t))return;
 // ---------- الأوامر: نفس الطريق للجهاز الواحد والأونلاين ----------
 // role: null جهاز واحد، host صاحب الماتش (هو الحكم على الحالة)، guest داخل من جهاز تاني.
 let role=null, bz=[], bzT=null, seen=0;
+// مين أوف لاين: كل جهاز بيحسبها بنفسه من اللي موصولين دلوقتي
+const isOff=p=>!!role&&!!room&&p.tk!==TK&&!mates().some(m=>m.presence.czg===p.tk||m.presence.czh===p.tk);
+const offKey=()=>role&&view().v==='game'?view().p.map(p=>+isOff(p)).join(''):role==='guest'?String(hosts().some(h=>h.presence.czh===hostTk)):'';
+let offWas='';
 const step=s=>[s.qn,s.phase,s.who,(s.out||[]).length,(s.got||[]).length,s.ri].join('.');
 const doAct=(seat,k,v)=>{const s=seg(S.sid),mine=seat===null||seat===S.who;if(S.v!=='game')return;
  if(k==='go'&&S.phase==='intro'){S.note=null;return nextQ()}
@@ -131,14 +135,15 @@ const onPeers=()=>{
  else if(role==='guest'){const h=hosts().find(p=>p.presence.czh===hostTk);
   if(h){clearTimeout(lost);lost=null;const n=okView(h.presence.st);if(n)setG(n)}
   else if(!lost)lost=setTimeout(()=>{leave();S={v:'online',err:'صاحب الماتش خرج.'};draw()},NET?45000:12000)}
- else if(S.v==='online'||S.v==='home')draw()};
+ else if(S.v==='online'||S.v==='home')draw();
+ const o=offKey();if(o!==offWas){offWas=o;if(role&&(view().v==='game'||view().v==='lobby'))draw()}};
 const setG=n=>{const strip=v=>JSON.stringify({...v,t:0}),same=G&&strip(G)===strip(n),was=G;G=n;
  if(same){const b=$('#bar'),x=$('#sec');if(b)b.style.width=n.t/n.T*100+'%';if(x)x.textContent=fmt(n.t);hurry();return}
  if(was&&was.phase!==n.phase){if(n.phase==='answer')ding();if(n.phase==='reveal')n.win===null?bad():good();if(n.phase==='end')fan()}draw()};
-const leave=()=>{if(vc?.on)vc.stop();clearTimeout(lost);lost=null;pres({czh:null,st:null,czg:null,of:null,act:null,nm:null});role=null;G=null;hostTk=null;sentV='';bz=[];sset('cz-host',null);sset('cz-guest',null)};
+const leave=()=>{if(vc?.on)vc.stop();clearTimeout(lost);lost=null;pres({czh:null,st:null,czg:null,of:null,act:null,nm:null});role=null;G=null;hostTk=null;sentV='';bz=[];sset('cz-host',null);sset('cz-guest',null);sset('cz-code',null)};
 const joinHost=tk=>{hostTk=tk;role='guest';G=null;sset('cz-guest',tk);pres({czg:TK,of:tk,nm:nm(),act:null});draw();onPeers()};
 // الكلام بالمايك (نسخة الموقع المستقل بس)
-let vc=null;
+let vc=null, resume=false;
 const CALL=NET?'عشان تسمعوا بعض، كل واحد يدوس «افتح المايك» فوق.':'لو في الفقرات غنا، افتحوا مكالمة صوت مع بعض.';
 const mates=()=>role==='host'?joined():role==='guest'?[...hosts().filter(p=>p.presence.czh===hostTk),...others().filter(p=>p.presence.czg&&p.presence.of===hostTk)]:[];
 const paintVc=()=>{const b=$('#vc');if(!b)return;b.hidden=!vc||!role;if(b.hidden)return;
@@ -149,7 +154,7 @@ const connect=async()=>{if(NET&&!NET.code())return;try{room=NET?await NET.open(N
  if(!room){netErr='off';return S.v==='online'&&draw()}
  const dead=()=>{netErr='off';room=null;if(role==='guest'||role==='host'&&S.v!=='game'){leave();S={v:'online'}}draw()};
  room.onConnection(()=>{sentV='';share();if(S.v==='online'&&!role||role==='host'&&S.v==='setup')draw()},dead);room.onPeers(onPeers,dead);if(NET&&window.CZ_VOICE){vc=CZ_VOICE(room,mates,paintVc);room.onPeers(()=>{vc.sync();paintVc()})}
- const g=sget('cz-guest');if(role==='host')share();else if(g&&!role)joinHost(g);else if(S.v==='online')draw()};
+ const g=sget('cz-guest');if(role==='host')share();else if(g&&!role&&resume)joinHost(g);else if(S.v==='online')draw()};
 
 // ---------- وضع سبوركل ----------
 const solo=(id,li)=>{const s=seg(id),qs=s.list?s.q[li][1].map(a=>['',a]):shuf(bank(s)).slice(0,12);
@@ -160,7 +165,7 @@ const endSolo=()=>{S.phase='soloEnd';const p=Math.round(S.got.length/S.qs.length
 // ---------- الشاشات ----------
 const {face,scene,icon,confetti}=ART;
 const views={
-home:()=>`${hosts().length?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">${esc(str(hosts()[0].presence.nm,14))} فاتح ماتش ومستنيك</b><button class="red" data-a="online">ادخل</button></div>`:""}<section class="hero"><div><h1>اضرب الجرس قبل ما حد يسبقك</h1><p>فقرات أسئلة وغنا وكلمات معكوسة، بكروت صفرا وحمرا، ومفيش تعادل.</p><div class="row"><button class="red" data-a="setup">العب مع أصحابك</button><button class="gold" data-a="online">أونلاين، كل واحد من جهازه</button><button data-a="soloMenu">لوحدك زي سبوركل</button><button class="t" data-a="fans">أسئلة الجمهور</button></div></div>${scene()}</section>`,
+home:()=>`${canBack()?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">كنت في ماتش أونلاين</b><button class="gold" data-a="back">ارجع للماتش</button></div>`:''}${hosts().length?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">${esc(str(hosts()[0].presence.nm,14))} فاتح ماتش ومستنيك</b><button class="red" data-a="online">ادخل</button></div>`:""}<section class="hero"><div><h1>اضرب الجرس قبل ما حد يسبقك</h1><p>فقرات أسئلة وغنا وكلمات معكوسة، بكروت صفرا وحمرا، ومفيش تعادل.</p><div class="row"><button class="red" data-a="setup">العب مع أصحابك</button><button class="gold" data-a="online">أونلاين، كل واحد من جهازه</button><button data-a="soloMenu">لوحدك زي سبوركل</button><button class="t" data-a="fans">أسئلة الجمهور</button>${window.CZ_APP?.can()?'<button class="t" data-a="app">نزّلها على موبايلك</button>':''}</div></div>${scene()}</section>`,
 setup:()=>`<h2>جهّز الماتش</h2><div class="card" style="margin-top:12px">${role==='host'?crewBox():`<h3>اللاعبين</h3><div class="grid sec">${cfg.names.map((n,i)=>`<input id="n${i}" data-name="${i}" maxlength="14" aria-label="اسم لاعب ${i+1}" placeholder="لاعب ${i+1}" value="${esc(n)}">`).join('')}</div>
 <div class="row"><button data-a="addP" ${cfg.names.length>3?'disabled':''}>زوّد لاعب</button><button data-a="delP" ${cfg.names.length<3?'disabled':''}>شيل لاعب</button></div>
 `}
@@ -173,18 +178,19 @@ online:()=>NET?netView():`<h2>العب أونلاين</h2><div class="card" styl
 ${netErr?`<p style="font-size:18px;font-weight:600">الأونلاين مش متاح من هنا.</p><p>افتح اللينك وإنت مسجّل دخول بحساب Claude، ولازم صاحب اللعبة يكون بعتلك دعوة على إيميلك من زرار Share. اللينك العام لوحده بيفتح اللعبة على جهازك بس.</p>`:!room||!room.connected()?`<p role="status">بنوصّلك...</p>`:
 `<label for="myn"><b>اسمك</b></label><input id="myn" maxlength="14" value="${esc(myName)}" placeholder="لاعب" style="margin:6px 0 16px"><h3>ماتشات مفتوحة</h3>${hosts().map(h=>`<div class="fq"><b>ماتش ${esc(str(h.presence.nm,14))}</b><button class="red" data-a="join" data-id="${esc(str(h.presence.czh,20))}">ادخل</button></div>`).join('')||'<p>مفيش ماتش مفتوح. افتح واحد، وصاحبك هيلاقيه هنا أول ما يفتح اللينك.</p>'}<p style="margin-top:16px"><button class="${hosts().length?'':'red'}" data-a="host">افتح ماتش جديد</button></p>`}</div>`,
 wait:()=>`<div class="card stage"><h2>بندخّلك الماتش...</h2></div>`,
-lobby:()=>`<div class="card stage"><h2>دخلت! مستنيين ${esc(G.names[0])} يبدأ</h2><div class="row crew">${G.names.map((n,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(n)}</b>`).join('')}</div><p>${CALL}</p></div>`,
+lobby:()=>`<div class="card stage"><h2>${hosts().some(h=>h.presence.czh===hostTk)?`دخلت! مستنيين ${esc(G.names[0])} يبدأ`:`${esc(G.names[0])} أوف لاين. مستنيينه يرجع`}</h2><div class="row crew">${G.names.map((n,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(n)}</b>`).join('')}</div><p>${CALL}</p></div>`,
 fans:()=>`<h2>أسئلة الجمهور</h2><div class="card" style="margin-top:12px"><p>اكتب أسئلتك، وهتظهر في فقرة لوحدها. الأسئلة بتتحفظ على الجهاز ده بس.</p><form id="ff" class="grid sec"><input id="fqq" maxlength="140" required placeholder="السؤال" aria-label="السؤال"><input id="fqa" maxlength="80" required placeholder="الإجابة" aria-label="الإجابة"><button class="red">ضيف السؤال</button></form>${fans.map((f,i)=>`<div class="fq"><span><b>${esc(f[0])}</b><br>${esc(first(f[1]))}</span><button data-a="delF" data-i="${i}">امسح</button></div>`).join('')||'<p>لسه مفيش أسئلة.</p>'}</div>`,
 solo:()=>{const s=seg(S.sid),e=S.phase==='soloEnd';return `<div class="card stage"><div class="meta"><span>${S.got.length} من ${S.qs.length}</span>${e?'':`<span>الوقت <b id="sec">${fmt(S.t)}</b></span>`}</div><div class="bar"><i id="bar" style="width:${S.t/S.T*100}%"></i></div><h2>${esc(S.title)}</h2>
 ${e?`<p class="msg ok2">جبت ${Math.round(S.got.length/S.qs.length*100)}%${S.rec?'، ده أحسن رقم ليك':'، وأحسن رقم ليك '+best[S.key]+'%'}</p><div class="row"><button class="red" data-a="again">العب تاني</button><button data-a="soloMenu">جدول تاني</button></div>`
 :`<form class="ans" id="fs"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="اكتب أي إجابة" aria-label="إجابتك"><button type="button" data-a="give">استسلم</button></form>`}
 <div class="cells ${s.list?'':'wide'}">${S.qs.map((q,i)=>{const g=S.got.includes(i);return `<div class="${g?'ok':e?'miss':''}">${s.list?'':`<small>${esc(Array.isArray(q[0])?q[0].join('، '):prompt(s,q))}</small>`}<b>${g||e?esc(first(q[1])):''}</b></div>`}).join('')}</div></div>`},
 game:()=>{const S=view(),s=seg(S.sid),ph=S.phase,I=me();if(ph==='end')return endView(S);
- const mood=i=>ph==='reveal'?(S.win===i||S.win===-1?'happy':S.win===null?'sad':'idle'):ph==='intro'||ph==='open'?((ph==='open'?S.out:S.base).includes(i)?'sad':'idle'):S.out.includes(i)?'sad':S.who===i?'think':'idle';
+ const gone=role==='guest'&&!hosts().some(h=>h.presence.czh===hostTk);
+ const mood=i=>isOff(S.p[i])?'sad':ph==='reveal'?(S.win===i||S.win===-1?'happy':S.win===null?'sad':'idle'):ph==='intro'||ph==='open'?((ph==='open'?S.out:S.base).includes(i)?'sad':'idle'):S.out.includes(i)?'sad':S.who===i?'think':'idle';
  const mine=I===null||I===S.who,plays=I===null||I>=0;
  const live=['open','answer','turn'].includes(ph);
- return `<div class="scores" style="--n:${S.p.length}">${S.p.map((p,i)=>`<div class="pl ${S.who===i&&ph!=='open'&&ph!=='intro'?'on':''} ${(ph!=='intro'?S.out||[]:S.base).includes(i)&&ph!=='reveal'?'out':''}" style="--c:var(${COL[i]})">${face(i,mood(i))}<span>${esc(p.n)}</span><b class="big" dir="ltr">${p.s}</b><div aria-label="${p.y} أصفر، ${p.r} أحمر">${'<i></i>'.repeat(p.y)}${'<i class="r"></i>'.repeat(p.r)}</div>${jud&&role!=='guest'?`<div class="jud"><button data-a="j" data-k="+" data-i="${i}">+1</button><button data-a="j" data-k="-" data-i="${i}">−1</button><button data-a="j" data-k="y" data-i="${i}" style="background:#ffe600">أصفر</button><button data-a="j" data-k="r" data-i="${i}" class="red">أحمر</button></div>`:''}</div>`).join('')}</div>
-<div class="card stage ${ph==='intro'?'intro':''}"><div class="meta"><span>${ph==='intro'?'':icon(s.id)}${S.tb?'جولة الحسم':ph==='intro'?'':esc(s.n)}</span><span>${live?`<b id="sec">${fmt(S.t)}</b> ث`:S.tb?'':`فقرة ${S.ri+1} من ${S.plan.length}`}</span></div>
+ return `<div class="scores" style="--n:${S.p.length}">${S.p.map((p,i)=>`<div class="pl ${S.who===i&&ph!=='open'&&ph!=='intro'?'on':''} ${(ph!=='intro'?S.out||[]:S.base).includes(i)&&ph!=='reveal'?'out':''} ${isOff(p)?'off':''}" style="--c:var(${COL[i]})">${face(i,mood(i))}<span>${esc(p.n)}${isOff(p)?'<small class="offt">أوف لاين</small>':''}</span><b class="big" dir="ltr">${p.s}</b><div aria-label="${p.y} أصفر، ${p.r} أحمر">${'<i></i>'.repeat(p.y)}${'<i class="r"></i>'.repeat(p.r)}</div>${jud&&role!=='guest'?`<div class="jud"><button data-a="j" data-k="+" data-i="${i}">+1</button><button data-a="j" data-k="-" data-i="${i}">−1</button><button data-a="j" data-k="y" data-i="${i}" style="background:#ffe600">أصفر</button><button data-a="j" data-k="r" data-i="${i}" class="red">أحمر</button></div>`:''}</div>`).join('')}</div>
+${gone?`<p class="msg no2" role="status" style="margin-bottom:12px;text-align:center">${esc(S.p[0].n)} خرج. مستنيينه يرجع عشان نكمّل.</p>`:''}<div class="card stage ${ph==='intro'?'intro':''}"><div class="meta"><span>${ph==='intro'?'':icon(s.id)}${S.tb?'جولة الحسم':ph==='intro'?'':esc(s.n)}</span><span>${live?`<b id="sec">${fmt(S.t)}</b> ث`:S.tb?'':`فقرة ${S.ri+1} من ${S.plan.length}`}</span></div>
 ${live?`<div class="bar"><i id="bar" style="width:${S.t/S.T*100}%"></i></div>`:''}
 ${ph==='intro'?`${icon(s.id)}<h2 class="q">${S.tb?'تعادل! جولة الحسم':esc(s.n)}</h2><p style="font-size:18px">${S.tb?'بين '+S.p.filter((_,i)=>!S.base.includes(i)).map(p=>esc(p.n)).join(' و')+'. أول نقطة تكسب الماتش.':esc(s.c)}</p>${plays?'<button class="red" data-a="go">يلا نبدأ</button>':''}`:
  S.paused?`<h2 class="q">الماتش واقف</h2>`:
@@ -216,8 +222,8 @@ const crewBox=()=>`${linkBox()}<h3>اللاعبين</h3><div class="row sec crew
 const goto=v=>{S={v};draw();scrollTo(0,0)};
 
 // ---------- الأحداث ----------
-const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase!=='end'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='تنهي الماتش؟';setTimeout(()=>{b.dataset.sure='';b.textContent='الرئيسية'},3000);return}b.dataset.sure='';b.textContent='الرئيسية';if(role)leave();if(NET&&NET.code()){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>location.reload(),150);return}goto('home')},setup:()=>goto('setup'),online:()=>goto('online'),
- host:()=>{role='host';jud=false;if(NET){history.replaceState(null,'','#'+NET.newCode());goto('setup');connect();awake()}else goto('setup')},
+const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase!=='end'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='تنهي الماتش؟';setTimeout(()=>{b.dataset.sure='';b.textContent='الرئيسية'},3000);return}b.dataset.sure='';b.textContent='الرئيسية';if(role||NET&&NET.code())leave();if(NET&&NET.code()){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>location.reload(),150);return}goto('home')},setup:()=>goto('setup'),online:()=>goto('online'),back:()=>back(),app:()=>CZ_APP.go(),
+ host:()=>{role='host';jud=false;if(NET){sset('cz-host',null);sset('cz-guest',null);history.replaceState(null,'','#'+NET.newCode());sset('cz-code',NET.code());goto('setup');connect();awake()}else goto('setup')},
  copy:async()=>{let ok=true;try{await navigator.clipboard.writeText(url())}catch{$('#lnk').select();ok=document.execCommand('copy')}const b=$('#bCopy');if(b)b.textContent=ok?'اتنسخ':'انسخه بإيدك'},join:d=>{joinHost(d.id);awake()},soloMenu:()=>goto('soloMenu'),fans:()=>goto('fans'),rules:()=>{if(role!=='guest'&&S.v==='game'&&!S.paused&&S.t){S.paused=true;draw()}$('#dlg').showModal()},closeRules:()=>$('#dlg').close(),
  addP:()=>{cfg.names.push('');save('cz-cfg',cfg);draw()},delP:()=>{cfg.names.pop();save('cz-cfg',cfg);draw()},cnt:d=>{cfg.count=+d.i;save('cz-cfg',cfg);draw()},
  all:()=>{cfg.segs=SEGS.filter(s=>bank(s).length).map(s=>s.id);save('cz-cfg',cfg);draw()},none:()=>{cfg.segs=[];save('cz-cfg',cfg);draw()},
@@ -235,9 +241,20 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='ans'&&S.v==='s
  if(t.id==='minus'){cfg.minus=t.checked;save('cz-cfg',cfg)}if(t.dataset.seg){const id=t.dataset.seg;cfg.segs=SEGS.map(s=>s.id).filter(x=>x===id?t.checked:cfg.segs.includes(x));save('cz-cfg',cfg)}});
 // الشاشة متطفيش وقت الماتش
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
-if(NET){document.addEventListener('visibilitychange',()=>{if(!document.hidden&&role)awake()});addEventListener('hashchange',()=>location.reload())}
+if(NET){document.addEventListener('visibilitychange',()=>{if(!document.hidden&&role)awake()});addEventListener('hashchange',()=>{sset('cz-inv','1');location.reload()})}
 $('#logo').innerHTML=ART.bell();paintMute();
-const hot=window.claude?.hot, boot=d=>{const h=sget('cz-host');if(d?.S){S=d.S;used=d.used||{};role=d.host?'host':null}else if(h){try{const x=JSON.parse(h);S=x.S;used=x.used||{};role='host'}catch{}}
- if(S.t&&S.v==='game')S.paused=['open','answer','turn'].includes(S.phase);if(NET&&NET.code()&&!role&&S.v==='home')S={v:'online'};draw();clock();connect()};
+// الريفرش بيرجّع للصفحة الرئيسية دايمًا. لو كان في ماتش أونلاين بيظهر زرار «ارجع للماتش».
+const canBack=()=>!role&&!!(NET?sget('cz-code'):sget('cz-host')||sget('cz-guest'));
+const back=()=>{resume=true;const h=sget('cz-host');if(NET)history.replaceState(null,'','#'+sget('cz-code'));S={v:'online'};
+ if(h)try{const x=JSON.parse(h);S=x.S;used=x.used||{};role='host';if(S.v==='game')S.paused=['open','answer','turn'].includes(S.phase)}catch{}
+ draw();scrollTo(0,0);if(NET){awake();return connect()}if(room){const g=sget('cz-guest');if(role){sentV='';share()}else if(g)joinHost(g)}};
+if(window.CZ_APP)CZ_APP.changed=()=>{if(S.v==='home'&&!role)draw()};
+try{history.scrollRestoration='manual'}catch{}
+const hot=window.claude?.hot, boot=d=>{
+ if(d?.S){S=d.S;used=d.used||{};role=d.host?'host':null;resume=true;if(S.t&&S.v==='game')S.paused=['open','answer','turn'].includes(S.phase)}
+ else if(NET&&NET.code()){const c=NET.code(),re=performance.getEntriesByType('navigation')[0]?.type==='reload'&&!sget('cz-inv');sset('cz-inv',null);
+  if(sget('cz-code')!==c){sset('cz-host',null);sset('cz-guest',null);sset('cz-code',c)}
+  if(re||sget('cz-host')||sget('cz-guest'))history.replaceState(null,'',location.pathname+location.search);else S={v:'online'}}
+ draw();clock();connect()};
 hot?.snapshot?.(()=>({S,used,host:role==='host'}));hot?.ready?hot.ready(boot):boot(hot?.data);
 }
