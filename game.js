@@ -20,6 +20,10 @@ const prompt=(s,q)=>s.rev?rev(q[0]):s.judge?s.say+' «'+q[0]+'»':q[0];
 
 // ---------- الصوت ----------
 let ac,mute=load('cz-mute',false);const tone=(f,d,type='sine',v=.25)=>{if(mute)return;try{ac??=new AudioContext;ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch{}};
+// الموبايل مبيشغّلش صوت غير بعد لمسة، والآيفون بيكتمه مع زرار الصامت: نفتحه من أول لمسة.
+if(navigator.audioSession)try{navigator.audioSession.type='playback'}catch{}
+const unlock=()=>{try{ac??=new AudioContext;if(ac.state!=='running')ac.resume()}catch{}};
+for(const e of['click','touchend','keydown'])document.addEventListener(e,unlock,{capture:true,passive:true});
 const ding=()=>{tone(1568,1.1);tone(2637,.8,'sine',.12)}, good=()=>{tone(660,.15);setTimeout(()=>tone(990,.3),120)}, bad=()=>{tone(196,.25,'sawtooth',.1);setTimeout(()=>tone(139,.5,'sawtooth',.1),200)},
  fan=()=>[523,659,784,1047,784,1047].forEach((f,i)=>setTimeout(()=>{tone(f,.35,'triangle',.25);tone(f/2,.35,'triangle',.15)},i*140)), sting=()=>[330,440,554].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle',.2),i*90));
 const hurry=()=>{const V=view();document.body.classList.toggle('hurry',V.t<=5&&['open','answer','turn'].includes(V.phase))};
@@ -131,12 +135,20 @@ const onPeers=()=>{
 const setG=n=>{const strip=v=>JSON.stringify({...v,t:0}),same=G&&strip(G)===strip(n),was=G;G=n;
  if(same){const b=$('#bar'),x=$('#sec');if(b)b.style.width=n.t/n.T*100+'%';if(x)x.textContent=fmt(n.t);hurry();return}
  if(was&&was.phase!==n.phase){if(n.phase==='answer')ding();if(n.phase==='reveal')n.win===null?bad():good();if(n.phase==='end')fan()}draw()};
-const leave=()=>{clearTimeout(lost);lost=null;pres({czh:null,st:null,czg:null,of:null,act:null,nm:null});role=null;G=null;hostTk=null;sentV='';bz=[];sset('cz-host',null);sset('cz-guest',null)};
+const leave=()=>{if(vc?.on)vc.stop();clearTimeout(lost);lost=null;pres({czh:null,st:null,czg:null,of:null,act:null,nm:null});role=null;G=null;hostTk=null;sentV='';bz=[];sset('cz-host',null);sset('cz-guest',null)};
 const joinHost=tk=>{hostTk=tk;role='guest';G=null;sset('cz-guest',tk);pres({czg:TK,of:tk,nm:nm(),act:null});draw();onPeers()};
+// الكلام بالمايك (نسخة الموقع المستقل بس)
+let vc=null;
+const CALL=NET?'عشان تسمعوا بعض، كل واحد يدوس «افتح المايك» تحت.':'لو في الفقرات غنا، افتحوا مكالمة صوت مع بعض.';
+const mates=()=>role==='host'?joined():role==='guest'?[...hosts().filter(p=>p.presence.czh===hostTk),...others().filter(p=>p.presence.czg&&p.presence.of===hostTk)]:[];
+const paintVc=()=>{const b=$('#vc');if(!b)return;b.hidden=!vc||!role;if(b.hidden)return;
+ const ms=mates(),nm1=p=>str(p.presence.nm,14)||'لاعب',on=ms.filter(p=>vc.state(p.peer)==='on').map(nm1),bad=ms.filter(p=>vc.state(p.peer)==='bad').map(nm1),wait=ms.filter(p=>p.presence.vc===1).map(nm1);
+ $('#vcb').textContent=!vc.on?'افتح المايك':vc.muted?'المايك مقفول، افتحه':'اقفل المايك';$('#vcb').className=!vc.on||vc.muted?'gold':'red';
+ $('#vct').textContent=vc.err||(!vc.on?(wait.length?wait.join(' و')+' فاتح المايك ومستنيك':''):bad.length?'الصوت موصلش مع '+bad.join(' و')+'. بنحاول تاني، أو كلمه واتساب.':on.length?'سامع '+on.join(' و'):wait.length?'بنوصّل الصوت...':'مستنيين حد تاني يفتح المايك')};
 const connect=async()=>{if(NET&&!NET.code())return;try{room=NET?await NET.open(NET.code()):window.claude?.use?await window.claude.use('room'):null}catch{room=null}
  if(!room){netErr='off';return S.v==='online'&&draw()}
  const dead=()=>{netErr='off';room=null;if(role==='guest'||role==='host'&&S.v!=='game'){leave();S={v:'online'}}draw()};
- room.onConnection(()=>{sentV='';share();if(S.v==='online'&&!role||role==='host'&&S.v==='setup')draw()},dead);room.onPeers(onPeers,dead);
+ room.onConnection(()=>{sentV='';share();if(S.v==='online'&&!role||role==='host'&&S.v==='setup')draw()},dead);room.onPeers(onPeers,dead);if(NET&&window.CZ_VOICE&&navigator.mediaDevices){vc=CZ_VOICE(room,mates,paintVc);room.onPeers(()=>{vc.sync();paintVc()})}
  const g=sget('cz-guest');if(role==='host')share();else if(g&&!role)joinHost(g);else if(S.v==='online')draw()};
 
 // ---------- وضع سبوركل ----------
@@ -161,7 +173,7 @@ online:()=>NET?netView():`<h2>العب أونلاين</h2><div class="card" styl
 ${netErr?`<p style="font-size:18px;font-weight:600">الأونلاين مش متاح من هنا.</p><p>افتح اللينك وإنت مسجّل دخول بحساب Claude، ولازم صاحب اللعبة يكون بعتلك دعوة على إيميلك من زرار Share. اللينك العام لوحده بيفتح اللعبة على جهازك بس.</p>`:!room||!room.connected()?`<p role="status">بنوصّلك...</p>`:
 `<label for="myn"><b>اسمك</b></label><input id="myn" maxlength="14" value="${esc(myName)}" placeholder="لاعب" style="margin:6px 0 16px"><h3>ماتشات مفتوحة</h3>${hosts().map(h=>`<div class="fq"><b>ماتش ${esc(str(h.presence.nm,14))}</b><button class="red" data-a="join" data-id="${esc(str(h.presence.czh,20))}">ادخل</button></div>`).join('')||'<p>مفيش ماتش مفتوح. افتح واحد، وصاحبك هيلاقيه هنا أول ما يفتح اللينك.</p>'}<p style="margin-top:16px"><button class="${hosts().length?'':'red'}" data-a="host">افتح ماتش جديد</button></p>`}</div>`,
 wait:()=>`<div class="card stage"><h2>بندخّلك الماتش...</h2></div>`,
-lobby:()=>`<div class="card stage"><h2>دخلت! مستنيين ${esc(G.names[0])} يبدأ</h2><div class="row crew">${G.names.map((n,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(n)}</b>`).join('')}</div><p>لو في الفقرات غنا، افتحوا مكالمة صوت مع بعض.</p></div>`,
+lobby:()=>`<div class="card stage"><h2>دخلت! مستنيين ${esc(G.names[0])} يبدأ</h2><div class="row crew">${G.names.map((n,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(n)}</b>`).join('')}</div><p>${CALL}</p></div>`,
 fans:()=>`<h2>أسئلة الجمهور</h2><div class="card" style="margin-top:12px"><p>اكتب أسئلتك، وهتظهر في فقرة لوحدها. الأسئلة بتتحفظ على الجهاز ده بس.</p><form id="ff" class="grid sec"><input id="fqq" maxlength="140" required placeholder="السؤال" aria-label="السؤال"><input id="fqa" maxlength="80" required placeholder="الإجابة" aria-label="الإجابة"><button class="red">ضيف السؤال</button></form>${fans.map((f,i)=>`<div class="fq"><span><b>${esc(f[0])}</b><br>${esc(first(f[1]))}</span><button data-a="delF" data-i="${i}">امسح</button></div>`).join('')||'<p>لسه مفيش أسئلة.</p>'}</div>`,
 solo:()=>{const s=seg(S.sid),e=S.phase==='soloEnd';return `<div class="card stage"><div class="meta"><span>${S.got.length} من ${S.qs.length}</span>${e?'':`<span>الوقت <b id="sec">${fmt(S.t)}</b></span>`}</div><div class="bar"><i id="bar" style="width:${S.t/S.T*100}%"></i></div><h2>${esc(S.title)}</h2>
 ${e?`<p class="msg ok2">جبت ${Math.round(S.got.length/S.qs.length*100)}%${S.rec?'، ده أحسن رقم ليك':'، وأحسن رقم ليك '+best[S.key]+'%'}</p><div class="row"><button class="red" data-a="again">العب تاني</button><button data-a="soloMenu">جدول تاني</button></div>`
@@ -200,7 +212,7 @@ ${!NET.code()?'<p>هتاخد لينك تبعته لصاحبك، يدوس علي�
 :hosts().length?`<button class="red" data-a="join" data-id="${esc(str(hosts()[0].presence.czh,20))}">ادخل ماتش ${esc(str(hosts()[0].presence.nm,14))}</button>`
 :`<p role="status">${room?.connected()?'مستنيين صاحب الماتش يفتح الصفحة عنده.':netErr?'الاتصال مش شغال. اقفل الصفحة وافتح اللينك تاني.':'بنوصّلك...'}</p>`}</div>`;
 const linkBox=()=>!NET?'':`<div class="opt" style="display:block;margin-bottom:12px"><b>ابعت اللينك ده لصاحبك</b><input id="lnk" readonly dir="ltr" value="${esc(url())}" aria-label="لينك الماتش" style="margin:8px 0;background:#fff;font-size:16px"><div class="row"><button class="red" data-a="copy" id="bCopy">انسخ اللينك</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى نلعب كازينو ألعاب يوسف: '+url())}" target="_blank" rel="noopener" style="font-weight:600;padding:10px;color:var(--b2)">ابعته واتساب</a></div>${room?.connected()?'':'<p role="status">بنوصّل الماتش بالنت...</p>'}</div>`;
-const crewBox=()=>`${linkBox()}<h3>اللاعبين</h3><div class="row sec crew">${seats().map((p,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(p.n)}</b>`).join('')}</div><p>${seats().length<2?'مستنيين صاحبك. يفتح اللينك ويدوس «ادخل».':'تقدر تبدأ، أو تستنى لحد 4 لاعبين.'} لو هتلعبوا فقرات الغنا، افتحوا مكالمة صوت.</p>`;
+const crewBox=()=>`${linkBox()}<h3>اللاعبين</h3><div class="row sec crew">${seats().map((p,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(p.n)}</b>`).join('')}</div><p>${seats().length<2?'مستنيين صاحبك. يفتح اللينك ويدوس «ادخل».':'تقدر تبدأ، أو تستنى لحد 4 لاعبين.'} ${CALL}</p>`;
 const goto=v=>{S={v};draw();scrollTo(0,0)};
 
 // ---------- الأحداث ----------
@@ -210,7 +222,7 @@ const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase
  addP:()=>{cfg.names.push('');save('cz-cfg',cfg);draw()},delP:()=>{cfg.names.pop();save('cz-cfg',cfg);draw()},cnt:d=>{cfg.count=+d.i;save('cz-cfg',cfg);draw()},
  all:()=>{cfg.segs=SEGS.filter(s=>bank(s).length).map(s=>s.id);save('cz-cfg',cfg);draw()},none:()=>{cfg.segs=[];save('cz-cfg',cfg);draw()},
  start,go:()=>cmd('go'),next:()=>cmd('next'),pass:()=>cmd('pass'),jr:()=>cmd('judge',1),jw:()=>cmd('judge',0),
- mute:()=>{mute=!mute;save('cz-mute',mute);paintMute();ding()},jud:()=>{jud=!jud;draw()},pause:()=>{S.paused=!S.paused;draw()},undo:()=>{if(undo.length){{const q=S.qn;S=JSON.parse(undo.pop());S.qn=q;bz=[]}S.paused=['open','answer','turn'].includes(S.phase);draw()}},
+ vc:()=>vc.on?vc.toggle():vc.start(),mute:()=>{mute=!mute;save('cz-mute',mute);paintMute();ding()},jud:()=>{jud=!jud;draw()},pause:()=>{S.paused=!S.paused;draw()},undo:()=>{if(undo.length){{const q=S.qn;S=JSON.parse(undo.pop());S.qn=q;bz=[]}S.paused=['open','answer','turn'].includes(S.phase);draw()}},
  j:d=>{snap();const p=S.p[d.i];if(d.k==='+')p.s++;if(d.k==='-')p.s--;if(d.k==='y'){p.y++;p.s--}if(d.k==='r'){p.r++;p.s-=2}draw()},
  solo:d=>{solo(d.id,d.i===''?null:+d.i);scrollTo(0,0)},again:()=>solo(S.sid,S.li),give:()=>endSolo(),
  delF:d=>{fans.splice(+d.i,1);save('cz-fans',fans);used={};draw()}};
