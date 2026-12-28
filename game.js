@@ -35,8 +35,9 @@ const find=(t,list,fuzzy=true)=>{const d=list.map(a=>farAny(t,a)),m=Math.min(...
  return d.some((x,i)=>x<m+.15&&!same(i,hit[0]))?'amb':hit};
 const first=a=>a.split('|')[0], rev=s=>[...s].reverse().join('');
 const seg=id=>SEGS.find(s=>s.id===id), LV=['سهل','متوسط','صعب','متدرّج'], bank=(s,l=0)=>s.fans?fans:s.L?.[l]||s.q;
-const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-const prompt=(s,q)=>s.rev?rev(q[0]):s.judge?s.say+' «'+q[0]+'»':q[0];
+const shuf=(a,rnd=Math.random)=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=rnd()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const ASK={emoji:'إيه الفيلم ده؟ ',singer:'مين غنّى ',proverb:'كمّل المثل: '};
+const prompt=(s,q)=>ASK[s.id]?ASK[s.id]+q[0]:s.rev?rev(q[0]):s.judge?s.say+' «'+q[0]+'»':q[0];
 
 // ---------- الصوت ----------
 let ac,mute=load('cz-mute',false);const tone=(f,d,type='sine',v=.25)=>{if(mute)return;try{ac??=new AudioContext;ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch{}};
@@ -46,17 +47,17 @@ const unlock=()=>{try{ac??=new AudioContext;if(ac.state!=='running')ac.resume()}
 for(const e of['click','touchend','keydown'])document.addEventListener(e,unlock,{capture:true,passive:true});
 const ding=()=>{tone(1568,1.1);tone(2637,.8,'sine',.12)}, good=()=>{tone(660,.15);setTimeout(()=>tone(990,.3),120)}, bad=()=>{tone(196,.25,'sawtooth',.1);setTimeout(()=>tone(139,.5,'sawtooth',.1),200)},
  fan=()=>[523,659,784,1047,784,1047].forEach((f,i)=>setTimeout(()=>{tone(f,.35,'triangle',.25);tone(f/2,.35,'triangle',.15)},i*140)), sting=()=>[330,440,554].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle',.2),i*90));
-const hurry=()=>{const V=view();document.body.classList.toggle('hurry',V.t<=5&&['open','answer','turn'].includes(V.phase))};
+const hurry=()=>{const V=view();document.body.classList.toggle('hurry',V.t<=5&&['open','answer','turn','run'].includes(V.phase))};
 
 // ---------- الوقت ----------
 const clock=()=>{clearInterval(tick);tick=setInterval(()=>{
- if(role==='guest'||!S.t||S.paused||!['open','answer','turn','solo'].includes(S.phase))return;
+ if(role==='guest'||!S.t||S.paused||!['open','answer','turn','solo','run'].includes(S.phase)||S.v==='run'&&$('dialog[open]'))return;
  S.t--; const b=$('#bar'),n=$('#sec');if(b)b.style.width=S.t/S.T*100+'%';if(n)n.textContent=fmt(S.t);hurry();share();
  if(S.t<=3&&S.t>0&&S.phase!=='solo')tone(880,.08,'square',.05);
  if(S.phase==='open'&&seg(S.sid)?.clues){const c=Math.min(3,1+Math.floor((S.T-S.t)/6));if(c>S.clue){S.clue=c;draw()}}
  if(S.t<=0)timeup()},1000)};
 const fmt=t=>t>60?Math.floor(t/60)+':'+String(t%60).padStart(2,'0'):String(t), setT=t=>{S.t=S.T=t};
-const timeup=()=>{if(S.phase==='open'&&bz.length)return;if(S.phase==='open')reveal(null);else if(S.phase==='solo')endSolo();else wrong('الوقت خلص')};
+const timeup=()=>{if(S.phase==='open'&&bz.length)return;if(S.phase==='open')reveal(null);else if(S.phase==='solo')endSolo();else if(S.phase==='run')runAns(null);else wrong('الوقت خلص')};
 
 // ---------- الماتش ----------
 const snap=()=>{undo.push(JSON.stringify(S));if(undo.length>30)undo.shift()};
@@ -190,13 +191,44 @@ let slow=null;const soloTry=(t,fuzzy)=>{clearTimeout(slow);const h=find(t,S.qs.m
 const soloType=t=>{if(soloTry(t,false)!==true)slow=setTimeout(()=>{if(S.phase==='solo'&&$('#ans')?.value===t&&norm(t).length>2)soloTry(t,true)},1000)};
 const endSolo=()=>{S.phase='soloEnd';const p=Math.round(S.got.length/S.qs.length*100);S.rec=p>(best[S.key]??-1);if(S.rec){best[S.key]=p;save('cz-best',best)}draw();scrollTo(0,0)};
 
+// ---------- التحدي: سؤال ورا سؤال بالاختيارات ----------
+const SITE='https://youssifmedhat113.github.io/kazno.al3ab-game/', RT=15, DT=20, N1=10;
+let seenQ=load('cz-seen',{}), top1=load('cz-top',{});
+const mult=n=>n>=10?4:n>=6?3:n>=3?2:1;
+const optsOf=(q,rnd)=>{const a=first(q[1]);let o=q[2];if(!Array.isArray(o)){const[g,...x]=o.split('-');o=POOL[g].filter(w=>w!==a&&!x.includes(w))}return shuf([a,...shuf(o,rnd).slice(0,3)],rnd)};
+// اللي متلعبش قبل كده الأول، وبعده الأقدم فالأحدث. والصعوبة بتزيد مع الوقت.
+const deckOf=s=>{const old=seenQ[s.id]||[];return s.L.flatMap((l,t)=>{const w=l.map((q,i)=>({q,k:t+':'+i})),o=x=>{const p=old.indexOf(x.k);return p<0?-1e3+Math.random():p+Math.random()*12};
+  const at=w.map(()=>t===0?Math.random()*.55:t===1?.1+Math.random()*.75:.35+Math.random()*.65).sort((a,b)=>a-b);
+  return w.sort((a,b)=>o(a)-o(b)).map((x,i)=>({...x,at:at[i]}))}).sort((a,b)=>a.at-b.at).map(({q,k})=>({q,k}))};
+const runOf=(sid,title,qs,x)=>({v:'run',phase:'run',sid,title,qs,i:0,hp:3,ok:0,pts:0,str:0,max:0,log:'',help:{half:1,letter:1,time:1},hid:[],...x});
+const run=id=>{const s=seg(id);S=runOf(id,s.n,deckOf(s));runQ();scrollTo(0,0);window.CZ_STATS?.solo()};
+const runQ=()=>{S.phase='run';S.hid=[];S.hint='';S.pick=null;S.opts=S.daily?S.qs[S.i].o:optsOf(S.qs[S.i].q);setT(S.daily?DT:RT);draw()};
+const runAns=j=>{if(S.v!=='run'||S.phase!=='run'||j!==null&&(!S.opts[j]||S.hid.includes(j)))return;
+ const {q,k}=S.qs[S.i],ok=j!==null&&S.opts[j]===first(q[1]);S.phase='runShow';S.pick=j;S.last=ok;S.log+=ok?'1':'0';S.back=false;
+ if(ok){S.ok++;S.str++;S.max=Math.max(S.max,S.str);S.gain=10*mult(S.str);S.pts+=S.gain;good();if([3,6,10].includes(S.str))confetti(30);if(!S.daily&&S.ok%10===0&&S.hp<3){S.hp++;S.back=true}}
+ else{S.str=0;if(!S.daily)S.hp--;(S.miss??=[]).push(S.i);bad()}
+ if(S.daily)saveDay();else{const o=(seenQ[S.sid]||[]).filter(x=>x!==k);o.push(k);seenQ[S.sid]=o;save('cz-seen',seenQ)}
+ draw();if(ok){const g=S,i=S.i;setTimeout(()=>{if(S===g&&S.i===i&&S.phase==='runShow')runNext()},S.back?1900:1100)}};
+const runNext=()=>{if(S.phase!=='runShow')return;if(S.hp<=0||S.i+1>=S.qs.length)return runEnd();S.i++;runQ()};
+const runEnd=()=>{S.phase='runEnd';if(!S.daily){const b=top1[S.sid]||{p:0,n:0};S.rec=S.pts>b.p;top1[S.sid]={p:Math.max(b.p,S.pts),n:Math.max(b.n,S.ok)};save('cz-top',top1)}draw();scrollTo(0,0);if(S.rec||S.daily&&S.ok>=7){fan();confetti(90)}};
+const help=k=>{if(S.phase!=='run'||!S.help[k])return;const a=first(S.qs[S.i].q[1]);S.help[k]=0;
+ if(k==='half')S.hid=shuf(S.opts.map((o,i)=>i).filter(i=>S.opts[i]!==a)).slice(0,2);if(k==='letter')S.hint=[...a.replace(/^ال(?=..)/,'')][0];if(k==='time'){S.t+=15;S.T=Math.max(S.T,S.t)}
+ if(S.daily)saveDay();tone(880,.12);draw()};
+// تحدي اليوم: نفس الـ10 أسئلة بنفس الترتيب لكل الناس، حسب يوم القاهرة
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const seeded=str=>{let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const dayQs=day=>{const rnd=seeded(day),d=shuf(RUNS,rnd),used={};return [0,0,0,0,1,1,1,1,2,2].map((t,i)=>{const id=d[i%d.length],l=seg(id).L[t];let k;do k=rnd()*l.length|0;while(used[id+t+k]);used[id+t+k]=1;return{q:l[k],k:t+':'+k,id,o:optsOf(l[k],rnd)}})};
+const saveDay=()=>save('cz-day',{day:S.daily,i:S.i+(S.phase==='runShow'?1:0),ok:S.ok,pts:S.pts,str:S.str,max:S.max,log:S.log,help:S.help,miss:S.miss||[]});
+const dayOf=()=>{const d=load('cz-day',null);return d?.day===today()?d:null};
+const daily=()=>{const day=today(),d=dayOf();S=runOf(RUNS[0],'تحدي اليوم',dayQs(day),{daily:day,...d&&{i:d.i,ok:d.ok,pts:d.pts,str:d.str,max:d.max,log:d.log,help:d.help,miss:d.miss}});scrollTo(0,0);
+ if(S.i>=N1){S.i=N1-1;S.phase='runEnd';return draw()}if(!d)window.CZ_STATS?.solo();runQ()};
+const shareText=()=>S.daily?`تحدي اليوم في كازينو ألعاب يوسف (${S.daily.split('-').reverse().map(Number).join('/')})\n${[...S.log].map(c=>c==='1'?'🟩':'🟥').join('')}\nجبت ${S.ok} من ${N1}، و${S.pts} نقطة. تقدر تكسبني؟\n${SITE}`:`جبت ${S.pts} نقطة في «${S.title}» على كازينو ألعاب يوسف، وجاوبت ${S.ok} سؤال صح. تقدر تكسبني؟\n${SITE}`;
+
 // ---------- الشاشات ----------
 const {face,scene,icon,confetti}=ART;
-// سطر صريح للاعبين إن اللعبة بتسجل
-const tell=()=>{const c=window.CZ_STATS?.on(),m=window.CZ_STATS?.mail();return c||m?`<p class="tell">${[c?'اللعبة بتعدّ الزيارات والماتشات':'',m?'أسماء اللاعبين بتوصل لصاحب اللعبة على الإيميل لما الماتش يبدأ':''].filter(Boolean).join('، و')}.</p>`:''};
 const svBtn=()=>window.CZ_SURVEY?.can()?'<button class="t" data-a="survey">قول رأيك في اللعبة</button>':'';window.CZ_NAME=()=>myName.trim();
 const views={
-home:()=>`${canBack()?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">كنت في ماتش أونلاين</b><button class="gold" data-a="back">ارجع للماتش</button></div>`:''}${hosts().length?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">${esc(str(hosts()[0].presence.nm,14))} فاتح ماتش ومستنيك</b><button class="red" data-a="online">ادخل</button></div>`:""}<section class="hero"><div><h1>اضرب الجرس قبل ما حد يسبقك</h1><p>فقرات أسئلة وغنا وكلمات معكوسة، بكروت صفرا وحمرا، ومفيش تعادل.</p><div class="row"><button class="red" data-a="setup">العب مع أصحابك</button><button class="gold" data-a="online">أونلاين، كل واحد من جهازه</button><button data-a="soloMenu">لوحدك زي سبوركل</button><button class="t" data-a="fans">أسئلة الجمهور</button>${window.CZ_APP?.can()?'<button class="t" data-a="app">نزّلها على موبايلك</button>':''}${svBtn()}</div></div>${scene()}</section>${tell()}`,
+home:()=>`${canBack()?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">كنت في ماتش أونلاين</b><button class="gold" data-a="back">ارجع للماتش</button></div>`:''}${hosts().length?`<div class="card row" style="margin-top:12px"><b style="margin-inline-end:auto">${esc(str(hosts()[0].presence.nm,14))} فاتح ماتش ومستنيك</b><button class="red" data-a="online">ادخل</button></div>`:""}<section class="hero"><div><h1>اضرب الجرس قبل ما حد يسبقك</h1><p>فقرات أسئلة وغنا وكلمات معكوسة، بكروت صفرا وحمرا، ومفيش تعادل.</p><div class="row"><button class="red" data-a="setup">العب مع أصحابك</button><button class="gold" data-a="online">أونلاين، كل واحد من جهازه</button><button data-a="soloMenu">العب لوحدك</button><button data-a="daily">تحدي اليوم</button><button class="t" data-a="fans">أسئلة الجمهور</button>${window.CZ_APP?.can()?'<button class="t" data-a="app">نزّلها على موبايلك</button>':''}${svBtn()}</div></div>${scene()}</section>`,
 setup:()=>`<h2>جهّز الماتش</h2><div class="card" style="margin-top:12px">${role==='host'?crewBox():`<h3>اللاعبين</h3><div class="grid sec">${cfg.names.map((n,i)=>`<input id="n${i}" data-name="${i}" maxlength="14" aria-label="اسم لاعب ${i+1}" placeholder="لاعب ${i+1}" value="${esc(n)}">`).join('')}</div>
 <div class="row"><button data-a="addP" ${cfg.names.length>3?'disabled':''}>زوّد لاعب</button><button data-a="delP" ${cfg.names.length<3?'disabled':''}>شيل لاعب</button></div>
 `}
@@ -204,14 +236,17 @@ setup:()=>`<h2>جهّز الماتش</h2><div class="card" style="margin-top:12p
 <h3 class="sec">أسئلة كل فقرة</h3><div class="row">${[3,5,7].map(c=>`<button data-a="cnt" data-i="${c}" aria-pressed="${cfg.count===c}" class="${cfg.count===c?'red':''}">${c}</button>`).join('')}<label class="row"><input type="checkbox" id="minus" ${cfg.minus?'checked':''}>الإجابة الغلط بتنقص نقطة</label></div>
 <div class="row sec"><h3 style="margin-inline-end:auto">الفقرات</h3><button data-a="all">كلها</button><button data-a="none">ولا واحدة</button></div>
 <div class="grid">${SEGS.map(s=>`<label class="opt"><input type="checkbox" id="s-${s.id}" data-seg="${s.id}" ${cfg.segs.includes(s.id)&&bank(s).length?'checked':''} ${bank(s).length?'':'disabled'}>${icon(s.id)}<span><b>${s.n}</b><small>${s.fans&&!fans.length?'اكتب أسئلتك الأول من الصفحة الرئيسية.':s.c}${s.judge?' الحكم بيقرر الصح.':''}</small></span></label>`).join('')}</div></div>
-${tell()}<div class="sticky row"><button class="red" data-a="start" style="font-size:20px;padding-inline:36px">ابدأ الماتش</button><span class="err" role="alert">${S.err||''}</span></div>`,
-soloMenu:()=>`<h2>اختار جدول وكمّله قبل الوقت</h2><div class="card" style="margin-top:12px"><h3>المستوى</h3><div class="row sec">${[0,1,2].map(l=>`<button data-a="slv" data-i="${l}" aria-pressed="${(cfg.slv|0)===l}" class="${(cfg.slv|0)===l?'red':''}">${LV[l]}</button>`).join('')}</div><h3>اذكر وعدّد</h3><div class="grid sec">${bank(seg('list'),cfg.slv|0).map((q,i)=>sb('list',i,q[0],q[1].length+' إجابة',soloKey(seg('list'),0,q))).join('')}</div><h3>أسئلة</h3><div class="grid sec">${SEGS.filter(s=>!s.list&&!s.judge&&bank(s).length).map(s=>sb(s.id,'',s.n,Math.min(12,bank(s,cfg.slv|0).length)+' سؤال',soloKey(s,cfg.slv|0))).join('')}</div></div>`,
+<div class="sticky row"><button class="red" data-a="start" style="font-size:20px;padding-inline:36px">ابدأ الماتش</button><span class="err" role="alert">${S.err||''}</span></div>`,
+soloMenu:()=>{const d=dayOf();return `<h2>العب لوحدك</h2><div class="card" style="margin-top:12px"><div class="day"><span><b>تحدي اليوم</b><small>${d&&d.i>=N1?`جبت ${d.ok} من ${N1}. بكرة في أسئلة جديدة.`:`${N1} أسئلة، ونفسها لكل الناس النهارده.`}</small></span><button class="red" data-a="daily">${d?d.i>=N1?'شوف نتيجتك':'كمّل':'العب'}</button></div>
+<h3 class="sec">سؤال ورا سؤال</h3><p>3 محاولات، والأسئلة بتصعب، وكل ما تجاوب صح ورا بعض النقط بتزيد.</p><div class="grid sec">${RUNS.map(id=>{const s=seg(id),b=top1[id];return `<button class="opt" data-a="run" data-id="${id}">${icon(id)}<span><b>${esc(s.n)}</b><small>${s.L.flat().length} سؤال${b?.p?`، أحسن رقم ${b.p} نقطة`:''}</small></span></button>`}).join('')}</div></div>
+<h2 style="margin-top:26px">كمّل الجدول قبل الوقت</h2><div class="card" style="margin-top:12px"><h3>المستوى</h3><div class="row sec">${[0,1,2].map(l=>`<button data-a="slv" data-i="${l}" aria-pressed="${(cfg.slv|0)===l}" class="${(cfg.slv|0)===l?'red':''}">${LV[l]}</button>`).join('')}</div><h3>اذكر وعدّد</h3><div class="grid sec">${bank(seg('list'),cfg.slv|0).map((q,i)=>sb('list',i,q[0],q[1].length+' إجابة',soloKey(seg('list'),0,q))).join('')}</div><h3>أسئلة</h3><div class="grid sec">${SEGS.filter(s=>!s.list&&!s.judge&&!RUNS.includes(s.id)&&bank(s).length).map(s=>sb(s.id,'',s.n,Math.min(12,bank(s,cfg.slv|0).length)+' سؤال',soloKey(s,cfg.slv|0))).join('')}</div></div>`},
 online:()=>NET?netView():`<h2>العب أونلاين</h2><div class="card" style="margin-top:12px">${siteBox()}${S.err?`<p class="msg no2" role="alert" style="margin-bottom:12px">${esc(S.err)}</p>`:''}
 ${netErr?`<p style="font-size:18px;font-weight:600">الأونلاين مش متاح من هنا.</p><p>افتح اللينك وإنت مسجّل دخول بحساب Claude، ولازم صاحب اللعبة يكون بعتلك دعوة على إيميلك من زرار Share. اللينك العام لوحده بيفتح اللعبة على جهازك بس.</p>`:!room||!room.connected()?`<p role="status">بنوصّلك...</p>`:
 `<label for="myn"><b>اسمك</b></label><input id="myn" maxlength="14" value="${esc(myName)}" placeholder="لاعب" style="margin:6px 0 16px"><h3>ماتشات مفتوحة</h3>${hosts().map(h=>`<div class="fq"><b>ماتش ${esc(str(h.presence.nm,14))}</b><button class="red" data-a="join" data-id="${esc(str(h.presence.czh,20))}">ادخل</button></div>`).join('')||'<p>مفيش ماتش مفتوح. افتح واحد، وصاحبك هيلاقيه هنا أول ما يفتح اللينك.</p>'}<p style="margin-top:16px"><button class="${hosts().length?'':'red'}" data-a="host">افتح ماتش جديد</button></p>`}</div>`,
 wait:()=>`<div class="card stage"><h2>بندخّلك الماتش...</h2></div>`,
 lobby:()=>`<div class="card stage"><h2>${hosts().some(h=>h.presence.czh===hostTk)?`دخلت! مستنيين ${esc(G.names[0])} يبدأ`:`${esc(G.names[0])} أوف لاين. مستنيينه يرجع`}</h2><div class="row crew">${G.names.map((n,i)=>`<b class="pl" style="--c:var(${COL[i]})">${face(i)}${esc(n)}</b>`).join('')}</div><p>${CALL}</p></div>`,
 fans:()=>`<h2>أسئلة الجمهور</h2><div class="card" style="margin-top:12px"><p>اكتب أسئلتك، وهتظهر في فقرة لوحدها. الأسئلة بتتحفظ على الجهاز ده بس.</p><form id="ff" class="grid sec"><input id="fqq" maxlength="140" required placeholder="السؤال" aria-label="السؤال"><input id="fqa" maxlength="80" required placeholder="الإجابة" aria-label="الإجابة"><button class="red">ضيف السؤال</button></form>${fans.map((f,i)=>`<div class="fq"><span><b>${esc(f[0])}</b><br>${esc(first(f[1]))}</span><button data-a="delF" data-i="${i}">امسح</button></div>`).join('')||'<p>لسه مفيش أسئلة.</p>'}</div>`,
+run:()=>S.phase==='runEnd'?runEndView():runView(),
 solo:()=>{const s=seg(S.sid),e=S.phase==='soloEnd';return `<div class="card stage"><div class="meta"><span>${S.got.length} من ${S.qs.length}</span>${e?'':`<span>الوقت <b id="sec">${fmt(S.t)}</b></span>`}</div><div class="bar"><i id="bar" style="width:${S.t/S.T*100}%"></i></div><h2>${esc(S.title)}</h2>${s.fans?'':`<p><span class="lv l${S.l|0}">${LV[S.l|0]}</span></p>`}
 ${e?`<p class="msg ok2">جبت ${Math.round(S.got.length/S.qs.length*100)}%${S.rec?'، ده أحسن رقم ليك':'، وأحسن رقم ليك '+best[S.key]+'%'}</p><div class="row"><button class="red" data-a="again">العب تاني</button><button data-a="soloMenu">جدول تاني</button></div>`
 :`<form class="ans" id="fs"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="اكتب أي إجابة" aria-label="إجابتك"><button type="button" data-a="give">استسلم</button></form><p id="sm" role="status" style="min-height:1.6em"></p>`}
@@ -233,6 +268,22 @@ ${ph==='intro'?`${icon(s.id)}<h2 class="q">${S.tb?'تعادل! جولة الحس
 ${ph==='open'&&!S.paused?`<div class="buzz">${S.p.map((p,i)=>I!==null&&I!==i?'':`<button data-b="${i}" style="--c:var(${COL[i]})" ${S.out.includes(i)?'disabled':''}>${I===null?esc(p.n):'اضرب الجرس'}<small>${I===null?`اضرب الجرس (${i+1})`:'أو مفتاح المسافة'}</small></button>`).join('')}</div>`:''}
 ${role==='guest'?'':`<div class="row" style="margin-top:18px"><button class="t" data-a="jud" aria-pressed="${jud}">أدوات الحكم</button><button class="t" data-a="undo" ${undo.length?'':'disabled'}>رجّع خطوة</button>${live?`<button class="t" data-a="pause">${S.paused?'كمّل':'وقّف'}</button>`:''}</div>`}`}
 };
+const runView=()=>{const q=S.qs[S.i].q,s=seg(S.qs[S.i].id||S.sid),show=S.phase==='runShow',a=first(q[1]),m=mult(S.str);
+ const H=[['half','احذف إجابتين'],['letter','أول حرف'],['time','وقت زيادة']];
+ return `<div class="card stage"><div class="meta"><span>${icon(s.id)}${S.daily?'تحدي اليوم':esc(S.title)}</span><span class="nw"><span class="wd">سؤال </span>${S.i+1} من ${S.qs.length}</span></div>
+<div class="meta rn">${S.daily?`<span class="dots" aria-label="${S.ok} صح من ${S.log.length}">${Array.from({length:N1},(_,i)=>`<i class="${S.log[i]==='1'?'g':S.log[i]==='0'?'b':''}"></i>`).join('')}</span>`:`<span class="hp" role="img" aria-label="فاضل ${S.hp} محاولات">${[0,1,2].map(i=>`<svg viewBox="0 0 24 24" width="26" height="26" class="${i<S.hp?'':'x'}"><path d="M12 21S3 14.500 3 8.500A5 5 0 0112 6a5 5 0 019 2.500C21 14.500 12 21 12 21z"/></svg>`).join('')}</span>`}<span>${m>1?`<b class="cmb"><span class="wd">كومبو </span>×${m}</b> `:''}<b>${S.pts}</b> نقطة</span><span><b id="sec">${fmt(S.t)}</b> ث</span></div>
+<div class="bar"><i id="bar" style="width:${S.t/S.T*100}%"></i></div>
+${s.id==='emoji'?`<p style="font-weight:700">إيه الفيلم ده؟</p><h2 class="q em" dir="ltr">${esc(q[0])}</h2>`:`${s.id==='singer'?'<p style="font-weight:700">مين غنّى الأغنية دي؟</p>':s.id==='proverb'?'<p style="font-weight:700">كمّل المثل</p>':''}<h2 class="q">${esc(q[0])}</h2>`}
+<div class="pk">${S.opts.map((o,i)=>`<button data-a="pick" data-i="${i}" ${show||S.hid.includes(i)?'disabled':''} class="${S.hid.includes(i)?'gone':show?(o===a?'ok':S.pick===i?'miss':'dim'):''}"><small>${i+1}</small>${esc(o)}</button>`).join('')}</div>
+<p class="rmsg" role="status">${show?S.last?`<b class="yes">صح! <bdi dir="ltr">+${S.gain}</bdi>${S.back?'، ورجعتلك محاولة':''}</b>`:`<b class="no">${S.pick===null?'الوقت خلص':'غلط'}.</b> الإجابة: <b>${esc(a)}</b>`:S.hint?`الإجابة بتبدأ بحرف <b>«${esc(S.hint)}»</b>`:''}</p>
+${show?S.last?'':'<button class="red" data-a="rnext" id="rn">كمّل</button>':`<div class="row hlp">${H.map(([k,n])=>`<button data-a="help" data-k="${k}" ${S.help[k]?'':'disabled'}>${n}</button>`).join('')}</div>`}</div>
+${S.daily||show?'':'<p style="text-align:center;margin-top:16px"><button class="t" data-a="rstop">كفاية كده</button></p>'}`};
+const runEndView=()=>{const b=top1[S.sid]||{};return `<div class="card stage"><h2>${S.daily?'خلّصت تحدي اليوم':S.ok===S.qs.length?'قفلت التحدي كله!':'خلصت الجولة'}</h2><p class="big2">${S.pts} نقطة</p>
+<p style="font-size:18px">${S.ok} إجابة صح${S.daily?' من '+N1:''}، وأطول سلسلة ${S.max}.${S.daily?' بكرة في أسئلة جديدة.':S.rec?' ده أحسن رقم ليك!':` أحسن رقم ليك ${b.p} نقطة.`}</p>
+${S.daily?`<p class="dots big3" aria-hidden="true">${[...S.log].map(c=>`<i class="${c==='1'?'g':'b'}"></i>`).join('')}</p>`:''}
+<div class="row" style="justify-content:center"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(shareText())}" target="_blank" rel="noopener">ابعت نتيجتك واتساب</a><button data-a="cpy" id="bCpy">انسخ النتيجة</button></div>
+<div class="row" style="justify-content:center">${S.daily?'':'<button class="red" data-a="ragain">العب تاني</button>'}<button data-a="soloMenu">تحدي تاني</button></div>
+${S.miss?.length?`<h3 style="align-self:stretch">الأسئلة اللي فاتتك</h3><div style="width:100%">${S.miss.map(i=>S.qs[i]).filter(Boolean).map(({q})=>`<div class="fq"><span>${esc(q[0])}</span><b>${esc(first(q[1]))}</b></div>`).join('')}</div>`:''}</div>`};
 const sb=(id,li,n,sub,key)=>`<button class="opt" data-a="solo" data-id="${id}" data-i="${li}">${icon(id)}<span><b>${esc(n)}</b><small>${sub}${best[key]!=null?'، أحسن رقم '+best[key]+'%':''}</small></span></button>`;
 const endView=S=>{const o=S.p.map((p,i)=>({...p,i})).sort((a,b)=>b.s-a.s);return `<section class="hero"><div><h1>${esc(o[0].n)} كسب الماتش</h1><div class="rank">${o.map((p,k)=>`<div class="pl" style="--c:var(${COL[p.i]})">${face(p.i,k?'sad':'happy')}<span>${esc(p.n)}</span><b class="big" dir="ltr">${p.s}</b><div>${'<i></i>'.repeat(p.y)}${'<i class="r"></i>'.repeat(p.r)}</div></div>`).join('')}</div>${role==='guest'?'<p>مستنيين صاحب الماتش يبدأ واحد تاني.</p>'+svBtn():'<div class="row"><button class="red" data-a="start">ماتش تاني</button><button data-a="setup">غيّر الفقرات</button>'+svBtn()+'</div>'}</div>${scene([0,1,2,3].map(i=>i===o[0].i?'happy':S.p[i]?'sad':'idle'))}</section>`};
 // احتفال وحركة النقط: بس لما الحالة تتغير فعلًا
@@ -241,14 +292,14 @@ const fx=(V,fresh)=>{const now=V.v==='game'?V.p.map(p=>p.s):null;
  draw.s=now;if(!fresh||draw.k===undefined)return;
  if(V.phase==='end')confetti(110);else if(V.phase==='reveal'&&V.win!==null)confetti(26);else if(V.phase==='soloEnd'&&V.got.length/V.qs.length>=.7)confetti(80);if(V.phase==='intro')sting()};
 const paintMute=()=>{const b=$('#bMute');b.setAttribute('aria-pressed',mute);b.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" style="display:block"><path d="M4 9.500v5h4l5 4v-13l-5 4z" fill="currentColor"/>${mute?'<path d="M17 9.500l5 5M22 9.500l-5 5"/>':'<path d="M16.500 9q2.500 3 0 6M19.500 6.500q4.500 5.500 0 11"/>'}</svg>`};
-const draw=()=>{const V=view(),o=$('#ans'),n=$('#myn'),keep=o?.value,foc=document.activeElement?.id,kk=V.v+(V.v==='game'?step(V):(S.got||[]).length);
+const draw=()=>{const V=view(),o=$('#ans'),n=$('#myn'),keep=o?.value,foc=document.activeElement?.id,kk=V.v+(V.v==='game'?step(V):V.v==='run'?V.i+(V.phase==='runEnd'?'e':''):(S.got||[]).length);
  if(V.v==='game'&&V.phase==='open'&&draw.q!==V.qn){draw.q=V.qn;seen=performance.now()}
  app.innerHTML=views[V.v]();const fresh=draw.k!==kk;app.classList.toggle('fresh',fresh);fx(V,fresh);hurry();const a=$('#ans');if(a){if(keep&&draw.k===kk)a.value=keep;a.focus({preventScroll:true})}else if(foc&&foc!=='ans'){const e=document.getElementById(foc);if(e&&e!==document.activeElement){e.focus({preventScroll:true});if(n&&e.id==='myn')e.setSelectionRange(9999,9999)}}
  draw.k=kk;share()};
 const netView=()=>`<h2>${NET.code()?'صاحبك بيدعوك لماتش':'العب أونلاين'}</h2><div class="card" style="margin-top:12px">${S.err?`<p class="msg no2" role="alert" style="margin-bottom:12px">${esc(S.err)}</p>`:''}<label for="myn"><b>اسمك</b></label><input id="myn" maxlength="14" value="${esc(myName)}" placeholder="لاعب" style="margin:6px 0 16px">
 ${!NET.code()?'<p>هتاخد لينك تبعته لصاحبك، يدوس عليه يدخل على طول من غير حساب.</p><p style="margin-top:14px"><button class="red" data-a="host">افتح ماتش وهات اللينك</button></p>'
 :hosts().length?`<button class="red" data-a="join" data-id="${esc(str(hosts()[0].presence.czh,20))}">ادخل ماتش ${esc(str(hosts()[0].presence.nm,14))}</button>`
-:`<p role="status">${room?.connected()?'مستنيين صاحب الماتش يفتح الصفحة عنده.':netErr?'الاتصال مش شغال. اقفل الصفحة وافتح اللينك تاني.':'بنوصّلك...'}</p>`}</div>${tell()}`;
+:`<p role="status">${room?.connected()?'مستنيين صاحب الماتش يفتح الصفحة عنده.':netErr?'الاتصال مش شغال. اقفل الصفحة وافتح اللينك تاني.':'بنوصّلك...'}</p>`}</div>`;
 // نسخة Claude مفيهاش لينك دعوة ولا مايك، فبنوجّه للموقع
 const siteBox=()=>`<div class="opt" style="display:block;margin-bottom:16px"><b>عايز لينك تبعته لصاحبك؟</b><p style="margin:6px 0 12px">اللينك والمايك في موقع اللعبة، وصاحبك بيدخل من غير حساب.</p><a href="https://youssifmedhat113.github.io/kazno.al3ab-game/" target="_blank" rel="noopener" style="font-weight:700;color:var(--b2)">افتح موقع اللعبة</a></div>`;
 const linkBox=()=>!NET?siteBox():`<div class="opt" style="display:block;margin-bottom:12px"><b>ابعت اللينك ده لصاحبك</b><input id="lnk" readonly dir="ltr" value="${esc(url())}" aria-label="لينك الماتش" style="margin:8px 0;background:#fff;font-size:16px"><div class="row"><button class="red" data-a="copy" id="bCopy">انسخ اللينك</button><a href="https://wa.me/?text=${encodeURIComponent('تعالى نلعب كازينو ألعاب يوسف: '+url())}" target="_blank" rel="noopener" style="font-weight:600;padding:10px;color:var(--b2)">ابعته واتساب</a></div>${room?.connected()?'':'<p role="status">بنوصّل الماتش بالنت...</p>'}</div>`;
@@ -264,11 +315,12 @@ const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase
  start,go:()=>cmd('go'),next:()=>cmd('next'),pass:()=>cmd('pass'),jr:()=>cmd('judge',1),jw:()=>cmd('judge',0),
  vc:()=>vc.on?vc.toggle():vc.start(),mute:()=>{mute=!mute;save('cz-mute',mute);paintMute();ding()},jud:()=>{jud=!jud;draw()},pause:()=>{S.paused=!S.paused;draw()},undo:()=>{if(undo.length){{const q=S.qn;S=JSON.parse(undo.pop());S.qn=q;bz=[]}S.paused=['open','answer','turn'].includes(S.phase);draw()}},
  j:d=>{snap();const p=S.p[d.i];if(d.k==='+')p.s++;if(d.k==='-')p.s--;if(d.k==='y'){p.y++;p.s--}if(d.k==='r'){p.r++;p.s-=2}draw()},
- solo:d=>{solo(d.id,d.i===''?null:+d.i);scrollTo(0,0)},again:()=>solo(S.sid,S.li,S.l),give:()=>endSolo(),
+ solo:d=>{solo(d.id,d.i===''?null:+d.i);scrollTo(0,0)},again:()=>solo(S.sid,S.li,S.l),give:()=>endSolo(),run:d=>run(d.id),daily:()=>daily(),pick:d=>runAns(+d.i),rnext:()=>runNext(),rstop:()=>runEnd(),ragain:()=>run(S.sid),help:d=>help(d.k),
+ cpy:async()=>{let ok=true;try{await navigator.clipboard.writeText(shareText())}catch{ok=false}const b=$('#bCpy');if(b)b.textContent=ok?'اتنسخت':'المتصفح منع النسخ'},
  delF:d=>{fans.splice(+d.i,1);save('cz-fans',fans);used={};draw()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset)});
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-b]');if(b&&!b.disabled){e.preventDefault();cmd('buzz',+b.dataset.b)}});
-document.addEventListener('keydown',e=>{const V=view();if(role&&e.code==='Space'&&V.phase==='open'&&!V.paused&&me()>=0&&!$('dialog[open]')){e.preventDefault();if(!e.repeat)cmd('buzz');return}const m=role?null:/^(?:Digit|Numpad)([1-4])$/.exec(e.code);if(m&&S.phase==='open'&&!$('dialog[open]')){e.preventDefault();cmd('buzz',m[1]-1)}else if((e.key==='Enter'||e.key===' ')&&e.target.dataset?.b){e.preventDefault();cmd('buzz',+e.target.dataset.b)}});
+document.addEventListener('keydown',e=>{const V=view();if(V.v==='run'&&!$('dialog[open]')&&!e.repeat){const n=/^(?:Digit|Numpad)([1-4])$/.exec(e.code);if(n&&V.phase==='run'){e.preventDefault();return runAns(n[1]-1)}if(e.key==='Enter'&&V.phase==='runShow'&&!e.target.closest?.('button,a')){e.preventDefault();return runNext()}}if(role&&e.code==='Space'&&V.phase==='open'&&!V.paused&&me()>=0&&!$('dialog[open]')){e.preventDefault();if(!e.repeat)cmd('buzz');return}const m=role?null:/^(?:Digit|Numpad)([1-4])$/.exec(e.code);if(m&&S.phase==='open'&&!$('dialog[open]')){e.preventDefault();cmd('buzz',m[1]-1)}else if((e.key==='Enter'||e.key===' ')&&e.target.dataset?.b){e.preventDefault();cmd('buzz',+e.target.dataset.b)}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.id;if(f==='fa'){const v=$('#ans').value;if(norm(v)){$('#ans').value='';cmd('ans',v)}}if(f==='fs'){const x=soloTry($('#ans').value,true);if(x!==true){if(!x)bad();const m=$('#sm');if(m)m.textContent=x==='amb'?'مش واضح تقصد أنهي إجابة، اكتبها أوضح':x==='dup'?'دي اتكتبت قبل كده':'مش من الإجابات';$('#ans').select()}}
  if(f==='ff'){const q=$('#fqq').value.trim(),a=$('#fqa').value.trim();if(q&&norm(a)){fans.push([q,a]);save('cz-fans',fans);draw();$('#fqq').focus()}}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='ans'&&S.v==='solo')soloType(t.value);if(t.id==='myn'){myName=t.value;save('cz-name',myName)}if(t.dataset.name){cfg.names[t.dataset.name]=t.value;save('cz-cfg',cfg)}
