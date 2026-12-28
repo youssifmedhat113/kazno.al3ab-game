@@ -72,7 +72,7 @@ const hurry=()=>{const V=view();document.body.classList.toggle('hurry',V.t<=5&&[
 
 // ---------- الوقت ----------
 const clock=()=>{clearInterval(tick);tick=setInterval(()=>{
- if(role==='guest'||!S.t||S.paused||!['open','answer','turn','solo','run','tf'].includes(S.phase)||['run','tf'].includes(S.v)&&$('dialog[open]'))return;
+ if(role==='guest'||!S.t||S.paused||!['open','answer','turn','solo','run','tf'].includes(S.phase)||['run','tf'].includes(S.v)&&$('dialog[open]')||!role&&$('#bk[open]'))return;
  S.t--; const b=$('#bar'),n=$('#sec');if(b)b.style.width=S.t/S.T*100+'%';if(n)n.textContent=fmt(S.t);hurry();paintPic();share();
  if(S.t<=3&&S.t>0&&S.phase!=='solo')tone(880,.08,'square',.05);
  if(S.phase==='open'&&seg(S.sid)?.clues){const n=S.q[0].length,c=Math.min(n,1+Math.floor((S.T-S.t)/(n>3?4:6)));if(c>S.clue){S.clue=c;draw()}}
@@ -287,7 +287,7 @@ const duelText=()=>{const v=S.duel.vs,r=v?S.pts-v.pts:0;return `${!v?`لعبت �
 const duel=(id,vs)=>{const seed=vs?.seed||Math.random().toString(36).slice(2,9).padEnd(7,'0'),qs=duelQs(seed,id);S=runOf(id==='mix'?DAYS[0]:id,vs?'تحدي '+vs.n:'تحدّى صاحبك',qs,{fix:1,duel:{seed,id,vs:vs||null}});runQ();scrollTo(0,0);window.CZ_STATS?.solo()};
 const duelEnd=()=>{const d=load('cz-duels',{}),k=Object.keys(d);if(k.length>40)delete d[k[0]];d['s'+S.duel.seed]=S.log;save('cz-duels',d);if(S.duel.vs&&S.pts>S.duel.vs.pts)bump('duel')};
 // فتح لينك تحدي: لو لعبت الجولة دي قبل كده بنوريك المقارنة، من غير لعب تاني
-const openDuel=()=>{const m=/^#d=([\w-]{20,400})$/.exec(location.hash);if(!location.hash.startsWith('#d='))return null;history.replaceState(null,'',location.pathname+location.search);
+const openDuel=()=>{const m=/^#d=([\w-]{20,400})$/.exec(location.hash);if(!location.hash.startsWith('#d='))return null;history.replaceState(history.state,'',location.pathname+location.search);
  const vs=m&&unpack(m[1]);if(!vs)return {v:'duel',bad:1};const log=load('cz-duels',{})['s'+vs.seed],qs=duelQs(vs.seed,vs.id),same=sumOf(qs)===vs.sum;if(!log)return {v:'duel',vs,same};
  const o=runOf(vs.id==='mix'?DAYS[0]:vs.id,'تحدي '+vs.n,qs,{fix:1,duel:{seed:vs.seed,id:vs.id,vs},log,...scoreOf(log),i:N1-1,miss:[...log].flatMap((c,i)=>c==='0'?[i]:[])});return {...o,phase:'runEnd',old:1}};
 const vsBox=()=>{const v=S.duel.vs;if(!v)return '';const r=S.pts-v.pts;return `<div class="vs"><div class="${r>0?'w':''}">${face(0,r>=0?'happy':'sad')}<b>${esc(nm()==='لاعب'?'إنت':nm())}</b><strong>${S.pts}</strong><small>${S.ok} من ${N1}</small></div><i>ضد</i><div class="${r<0?'w':''}">${face(1,r<=0?'happy':'sad')}<b>${esc(v.n)}</b><strong>${v.pts}</strong><small>${v.ok} من ${N1}</small></div></div>`};
@@ -422,7 +422,23 @@ const paintMute=()=>{const b=$('#bMute');b.setAttribute('aria-pressed',mute);b.i
 const draw=()=>{const V=view(),o=$('#ans'),n=$('#myn'),keep=o?.value,foc=document.activeElement?.id,kk=V.v+(V.v==='game'?step(V):V.v==='run'?V.i+(V.phase==='runEnd'?'e':''):V.v==='who'?V.i+'.'+V.clue+V.phase:V.v==='tf'?V.phase:(S.got||[]).length);
  if(V.v==='game'&&V.phase==='open'&&draw.q!==V.qn){draw.q=V.qn;seen=performance.now()}
  app.innerHTML=views[V.v]();const fresh=draw.k!==kk;app.classList.toggle('fresh',fresh);fx(V,fresh);hurry();const a=$('#ans');if(a){if(keep&&draw.k===kk)a.value=keep;a.focus({preventScroll:true})}else if(foc&&foc!=='ans'){const e=document.getElementById(foc);if(e&&e!==document.activeElement){e.focus({preventScroll:true});if(n&&e.id==='myn')e.setSelectionRange(9999,9999)}}
- draw.k=kk;share()};
+ draw.k=kk;share();trailOn(V.v)};
+// ---------- الرجوع ----------
+// trail: القوايم اللي عدّى عليها بالترتيب، عشان «رجوع» يرجّعه للشاشة اللي كان فيها. من اللعبة نفسها بيرجع لآخر قايمة.
+let trail=[],gurl=location.href,travT=-1e4;const MENUS=['home','soloMenu','duel','ach','fans','credits','online','setup'];
+const atHome=()=>!role&&S.v==='home';
+const trailOn=v=>{if(!role&&MENUS.includes(v)){const i=trail.indexOf(v);trail=v==='home'?['home']:i>=0?trail.slice(0,i+1):[...trail,v]}
+ $('#bBack').hidden=atHome();$('header').classList.toggle('in',!atHome());guard();gurl=location.href};
+// خطوة زيادة في تاريخ المتصفح، عشان زرار الرجوع بتاع الموبايل يرجّع شاشة بدل ما يقفل اللعبة
+const guard=()=>{try{if(!atHome()&&!history.state?.cz){history.replaceState({cz:0},'');history.pushState({cz:1},'')}}catch{}};
+const playing=()=>{if(role==='guest')return G?.v==='game'&&G.phase!=='end';if(S.v==='game')return S.phase!=='end';return !S.daily&&['run','runShow','who','whoShow','tf','solo'].includes(S.phase)&&!!(S.i||S.got?.length)};
+const stepBack=()=>{if(role||NET&&NET.code()){$('#bHome').dataset.sure='1';return act.home()}
+ goto(S.v==='game'?'setup':MENUS.includes(S.v)?trail[trail.length-2]||'home':trail[trail.length-1]||'home')};
+const goBack=()=>{const d=$('dialog[open]');if(d)return d.close();if(atHome())return;if(!playing())return stepBack();
+ let D=$('#bk');if(!D){D=document.createElement('dialog');D.id='bk';D.setAttribute('aria-labelledby','bkh');document.body.append(D);D.addEventListener('click',e=>{const b=e.target.closest('button');if(b){D.close();if(b.dataset.x==='out')stepBack()}})}
+ D.innerHTML=`<h2 id="bkh">تخرج من ${S.v==='game'||role?'الماتش':'اللعبة'}؟</h2><p style="margin:10px 0 16px">${role==='host'?'الماتش هيخلص عند كل اللاعبين.':role?'الباقي هيكمّلوا من غيرك.':'اللي لعبته في الجولة دي مش هيتحفظ.'}</p><div class="row"><button class="red" data-x="stay">كمّل لعب</button><button data-x="out">اخرج</button></div>`;D.showModal()};
+addEventListener('popstate',()=>{if(history.state?.cz!==0)return;travT=performance.now();
+ try{if(atHome()){history.replaceState({cz:0},'',location.pathname+location.search);return history.back()}history.replaceState({cz:0},'',gurl)}catch{}goBack();guard()});
 const netView=()=>`<h2>${NET.code()?'صاحبك بيدعوك لماتش':'العب أونلاين'}</h2><div class="card" style="margin-top:12px">${S.err?`<p class="msg no2" role="alert" style="margin-bottom:12px">${esc(S.err)}</p>`:''}<label for="myn"><b>اسمك</b></label><input id="myn" maxlength="14" value="${esc(myName)}" placeholder="لاعب" style="margin:6px 0 16px">
 ${!NET.code()?'<p>هتاخد لينك تبعته لصاحبك، يدوس عليه يدخل على طول من غير حساب.</p><p style="margin-top:14px"><button class="red" data-a="host">افتح ماتش وهات اللينك</button></p>'
 :hosts().length?`<button class="red" data-a="join" data-id="${esc(str(hosts()[0].presence.czh,20))}">ادخل ماتش ${esc(str(hosts()[0].presence.nm,14))}</button>`
@@ -437,8 +453,8 @@ const crewBox=()=>`${linkBox()}<h3>اللاعبين</h3><div class="row sec crew
 const goto=v=>{S={v};draw();scrollTo(0,0)};
 
 // ---------- الأحداث ----------
-const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase!=='end'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='تنهي الماتش؟';setTimeout(()=>{b.dataset.sure='';b.textContent='الرئيسية'},3000);return}b.dataset.sure='';b.textContent='الرئيسية';if(role||NET&&NET.code())leave();if(NET&&NET.code()){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>location.reload(),150);return}goto('home')},setup:()=>goto('setup'),online:()=>goto('online'),back:()=>back(),app:()=>CZ_APP.go(),survey:()=>CZ_SURVEY.open(),sug:()=>CZ_SURVEY.suggest(RUNS.filter(id=>id!=='pics'&&id!=='emoji').map(id=>[id,seg(id).n])),flag:d=>CZ_SURVEY.report({q:d.q,a:d.an,s:d.s}),card:()=>card(),
- host:()=>{role='host';jud=false;if(NET){sset('cz-host',null);sset('cz-guest',null);history.replaceState(null,'','#'+NET.newCode());sset('cz-code',NET.code());goto('setup');connect();awake()}else goto('setup')},
+const act={home:()=>{const b=$('#bHome');if(role==='host'&&S.v==='game'&&S.phase!=='end'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='تنهي الماتش؟';setTimeout(()=>{b.dataset.sure='';b.textContent='الرئيسية'},3000);return}b.dataset.sure='';b.textContent='الرئيسية';if(role||NET&&NET.code())leave();if(NET&&NET.code()){history.replaceState(history.state,'',location.pathname+location.search);S={v:'home'};setTimeout(()=>location.reload(),150);return}goto('home')},setup:()=>goto('setup'),online:()=>goto('online'),back:()=>back(),bk:()=>goBack(),app:()=>CZ_APP.go(),survey:()=>CZ_SURVEY.open(),sug:()=>CZ_SURVEY.suggest(RUNS.filter(id=>id!=='pics'&&id!=='emoji').map(id=>[id,seg(id).n])),flag:d=>CZ_SURVEY.report({q:d.q,a:d.an,s:d.s}),card:()=>card(),
+ host:()=>{role='host';jud=false;if(NET){sset('cz-host',null);sset('cz-guest',null);history.replaceState(history.state,'','#'+NET.newCode());sset('cz-code',NET.code());goto('setup');connect();awake()}else goto('setup')},
  copy:async()=>{let ok=true;try{await navigator.clipboard.writeText(url())}catch{$('#lnk').select();ok=document.execCommand('copy')}const b=$('#bCopy');if(b)b.textContent=ok?'اتنسخ':'انسخه بإيدك'},join:d=>{joinHost(d.id);awake()},soloMenu:()=>goto('soloMenu'),duel:()=>goto('duel'),duelGo:d=>d.id==='vs'?duel(S.vs.id,S.vs):duel(d.id),ach:()=>goto('ach'),who,whoMore:()=>whoMore(),whoNext,tf,tfa:d=>tfAns(d.i==='1'),rx:d=>react(+d.i),team:d=>{cfg.team=d.i==='1';save('cz-cfg',cfg);draw()},fans:()=>goto('fans'),credits:()=>{$('#dlg').close();goto('credits')},rules:()=>{if(role!=='guest'&&S.v==='game'&&!S.paused&&S.t){S.paused=true;draw()}$('#dlg').showModal()},closeRules:()=>$('#dlg').close(),
  addP:()=>{cfg.names.push('');save('cz-cfg',cfg);draw()},delP:()=>{cfg.names.pop();save('cz-cfg',cfg);draw()},lv:d=>{cfg.lv=+d.i;save('cz-cfg',cfg);draw()},slv:d=>{cfg.slv=+d.i;save('cz-cfg',cfg);draw()},cnt:d=>{cfg.count=+d.i;save('cz-cfg',cfg);draw()},
  all:()=>{cfg.segs=segsNow().filter(s=>bank(s).length).map(s=>s.id);save('cz-cfg',cfg);draw()},none:()=>{cfg.segs=[];save('cz-cfg',cfg);draw()},
@@ -457,11 +473,11 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='ans'&&S.v==='s
  if(t.id==='minus'){cfg.minus=t.checked;save('cz-cfg',cfg)}if(t.dataset.seg){const id=t.dataset.seg;cfg.segs=SEGS.map(s=>s.id).filter(x=>x===id?t.checked:cfg.segs.includes(x));save('cz-cfg',cfg)}});
 // الشاشة متطفيش وقت الماتش
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
-if(NET){document.addEventListener('visibilitychange',()=>{if(!document.hidden&&role)awake()});addEventListener('hashchange',()=>{if(!location.hash.startsWith('#d='))sset('cz-inv','1');location.reload()})}
+if(NET){document.addEventListener('visibilitychange',()=>{if(!document.hidden&&role)awake()});addEventListener('hashchange',()=>{if(performance.now()-travT<800)return;if(!location.hash.startsWith('#d='))sset('cz-inv','1');location.reload()})}
 $('#logo').innerHTML=ART.bell();if(RAM)$('.set').insertAdjacentHTML('beforeend',ART.night);paintMute();
 // الريفرش بيرجّع للصفحة الرئيسية دايمًا. لو كان في ماتش أونلاين بيظهر زرار «ارجع للماتش».
 const canBack=()=>!role&&!!(NET?sget('cz-code'):sget('cz-host')||sget('cz-guest'));
-const back=()=>{resume=true;const h=sget('cz-host');if(NET)history.replaceState(null,'','#'+sget('cz-code'));S={v:'online'};
+const back=()=>{resume=true;const h=sget('cz-host');if(NET)history.replaceState(history.state,'','#'+sget('cz-code'));S={v:'online'};
  if(h)try{const x=JSON.parse(h);S=x.S;used=x.used||{};role='host';if(S.v==='game')S.paused=['open','answer','turn'].includes(S.phase)}catch{}
  draw();scrollTo(0,0);if(NET){awake();return connect()}if(room){const g=sget('cz-guest');if(role){sentV='';share()}else if(g)joinHost(g)}};
 if(window.CZ_APP)CZ_APP.changed=()=>{if(S.v==='home'&&!role)draw()};
@@ -471,7 +487,7 @@ const hot=window.claude?.hot, boot=d=>{const vs=openDuel();
  else if(vs)S=vs;
  else if(NET&&NET.code()){const c=NET.code(),re=performance.getEntriesByType('navigation')[0]?.type==='reload'&&!sget('cz-inv');sset('cz-inv',null);
   if(sget('cz-code')!==c){sset('cz-host',null);sset('cz-guest',null);sset('cz-code',c)}
-  if(re||sget('cz-host')||sget('cz-guest'))history.replaceState(null,'',location.pathname+location.search);else S={v:'online'}}
+  if(re||sget('cz-host')||sget('cz-guest'))history.replaceState(history.state,'',location.pathname+location.search);else S={v:'online'}}
  draw();clock();connect()};
 hot?.snapshot?.(()=>({S,used,host:role==='host'}));hot?.ready?hot.ready(boot):boot(hot?.data);
 }
